@@ -4565,7 +4565,15 @@ export async function getComment(path, queryFormat, segmentFlag, clientIp, inclu
     if (danmus && danmus.comments) danmus = danmus.comments;
     if (!Array.isArray(danmus)) danmus = [];
     if (danmus.length > 0) {
-        setCommentCache(cacheKey, danmus);
+        // 只缓存采样后的条目：原始几万条体积过大，Upstash REST 写入会失败，导致缓存永远命中不了
+        const maxKeep = Number(process.env.DANMU_MAX_COUNT || 0);
+        let cachePayload = danmus;
+        if (maxKeep > 0 && danmus.length > maxKeep) {
+            const step = danmus.length / maxKeep;
+            cachePayload = [];
+            for (let i = 0; i < maxKeep; i++) cachePayload.push(danmus[Math.min(danmus.length - 1, Math.floor(i * step))]);
+        }
+        setCommentCache(cacheKey, cachePayload);
     }
   }
 
