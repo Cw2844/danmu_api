@@ -4569,6 +4569,17 @@ export async function getComment(path, queryFormat, segmentFlag, clientIp, inclu
     }
   }
 
+  // 可选：限制单次返回弹幕条数（部分播放器对超大响应解析失败，可用 DANMU_MAX_COUNT 兜底）
+  const maxCount = Number(process.env.DANMU_MAX_COUNT || 0);
+  if (maxCount > 0 && Array.isArray(danmus) && danmus.length > maxCount) {
+    const total = danmus.length;
+    const step = total / maxCount;
+    const sampled = [];
+    for (let i = 0; i < maxCount; i++) sampled.push(danmus[Math.min(total - 1, Math.floor(i * step))]);
+    danmus = sampled;
+    log("warn", `[system] [LogVar-API] 弹幕 ${total} 条超过上限 ${maxCount}，已等距抽样返回`);
+  }
+
   let responseDuration = durationPromise ? await durationPromise : null;
   if (responseDuration !== null) {
     responseDuration = offsetDuration(responseDuration, appliedRuleOffset, appliedRulePercent);
