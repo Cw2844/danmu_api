@@ -4240,6 +4240,50 @@ function findUnsafeCommentTarget(targetUrl) {
   return null;
 }
 
+// ============ 跨实例弹幕缓存（Upstash REST） ============
+function persistentDanmuCacheKey(videoUrl) {
+  return `danmu:cmt:${encodeURIComponent(String(videoUrl || ''))}`;
+}
+
+async function readPersistentDanmuCache(videoUrl) {
+  const restUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!restUrl || !token) return null;
+  try {
+    const res = await fetch(`${restUrl}/get/${persistentDanmuCacheKey(videoUrl)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(6000),
+    });
+    const data = await res.json();
+    const raw = data?.result;
+    if (raw === null || raw === undefined) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch (e) {
+    log("error", "[system] [redis] 读取弹幕缓存失败:", e.message);
+    return null;
+  }
+}
+
+async function writePersistentDanmuCache(videoUrl, comments) {
+  const restUrl = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!restUrl || !token || !Array.isArray(comments) || comments.length === 0) return;
+  try {
+    const ttl = Math.max(600, Number(globals.commentCacheMinutes || 120) * 60);
+    const res = await fetch(`${restUrl}/setex/${persistentDanmuCacheKey(videoUrl)}/${ttl}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(comments),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    log("info", `[system] [redis] 弹幕缓存已写入 Upstash: ${comments.length} 条`);
+  } catch (e) {
+    log("error", "[system] [redis] 写入弹幕缓存失败:", e.message);
+  }
+}
+
 // Extracted function for GET /api/v2/comment/:commentId
 export async function getComment(path, queryFormat, segmentFlag, clientIp, includeDuration = false, probeOnly = false) {
   const phase = createPhaseTimer();
@@ -4329,7 +4373,16 @@ export async function getComment(path, queryFormat, segmentFlag, clientIp, inclu
   // 检查弹幕缓存
   markStepActive('弹幕·缓存查询');
   const cacheKey = resolveCommentCacheKey(url, globals.envs?.danmuOffset);
-  const cachedComments = getCommentCache(cacheKey);
+  let cachedComments = getCommentCache(cacheKey);
+  // 进程内存缓存只在单个函数实例内有效；Vercel 多实例/冷启动会各自为空，回源 Upstash 共享缓存
+  if (cachedComments === null) {
+    const remoteComments = await readPersistentDanmuCache(cacheKey);
+    if (remoteComments && remoteComments.length > 0) {
+      setCommentCache(cacheKey, remoteComments);
+      cachedComments = remoteComments;
+      log("info", `[system] [redis] 弹幕缓存从 Upstash 恢复: ${remoteComments.length} 条`);
+    }
+  }
   if (cachedComments !== null) {
     let videoDuration = shouldAttachDuration ? await resolveMergedDuration(url) : null;
     if (shouldAttachDuration) {
@@ -4574,6 +4627,7 @@ export async function getComment(path, queryFormat, segmentFlag, clientIp, inclu
             for (let i = 0; i < maxKeep; i++) cachePayload.push(danmus[Math.min(danmus.length - 1, Math.floor(i * step))]);
         }
         setCommentCache(cacheKey, cachePayload);
+        await writePersistentDanmuCache(cacheKey, cachePayload);
     }
   }
 
