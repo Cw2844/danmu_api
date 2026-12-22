@@ -6,9 +6,16 @@
   node_bundler = "esbuild"
   external_node_modules = []
 
+# 把 /api/* 反向代理到香港区域的 Vercel 部署（Netlify 域名国内可直连，香港函数拉腾讯弹幕快）
 [[redirects]]
   from = "/api/*"
-  to = "/.netlify/functions/api/:splat"
+  to = "https://danmu-api-chi-rose.vercel.app/dm-2d01f883117aa796/api/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/danmaku/*"
+  to = "https://danmu-api-chi-rose.vercel.app/dm-2d01f883117aa796/danmaku/:splat"
   status = 200
   force = true
 
