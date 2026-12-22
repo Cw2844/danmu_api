@@ -975,3 +975,5 @@ npm run watermark:verify -- --secret '你的密钥' --resource 'comment:10001' -
 <!-- deploy-refresh-xml -->
 
 <!-- deploy-refresh-cap -->
+
+<!-- refresh-json -->
