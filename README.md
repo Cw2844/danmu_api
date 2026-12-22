@@ -967,3 +967,5 @@ npm run watermark:verify -- --secret '你的密钥' --resource 'comment:10001' -
 ### 📈项目 Star 数增长趋势
 #### Star History
 [![Star History Chart](https://api.star-history.com/svg?repos=huangxd-/danmu_api&type=Date)](https://www.star-history.com/#huangxd-/danmu_api&Date)
+
+<!-- deploy-refresh -->
