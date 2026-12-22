@@ -762,24 +762,25 @@ export default class TencentSource extends BaseSource {
 
     log("info", `[tencent] vid: ${vid}`);
 
-    // 获取页面标题
+    // 获取页面标题（仅用于日志展示，失败不应影响弹幕获取）
     let res;
+    let title = "未知标题";
     try {
       res = await httpGet(id, {
+        timeout: 5000,
+        retries: 0,
         headers: {
           "Content-Type": "application/json",
           "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
         },
       });
+      // 使用正则表达式提取 <title> 标签内容
+      const titleMatch = typeof res?.data === "string" ? res.data.match(/<title[^>]*>(.*?)<\/title>/i) : null;
+      if (titleMatch) title = titleMatch[1].split("_")[0];
+      log("info", `[tencent] 标题: ${title}`);
     } catch (error) {
-      log("error", "[tencent] 请求页面失败:", error);
-      return [];
+      log("warn", "[tencent] 请求页面失败（不影响弹幕获取，继续走分片接口）:", error?.message || error);
     }
-
-    // 使用正则表达式提取 <title> 标签内容
-    const titleMatch = res.data.match(/<title[^>]*>(.*?)<\/title>/i);
-    const title = titleMatch ? titleMatch[1].split("_")[0] : "未知标题";
-    log("info", `[tencent] 标题: ${title}`);
 
     // 普通弹幕流程只需要分片列表，不请求仅用于时长展示的 getinfo
     const segmentResult = await this.getEpisodeDanmuSegments(id, false);
