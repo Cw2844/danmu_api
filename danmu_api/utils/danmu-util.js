@@ -688,17 +688,21 @@ export function hexToInt(hex) {
 
 // 将弹幕 JSON 数据转换为 XML 格式（Bilibili 标准格式）
 export function convertDanmuToXml(danmuData) {
-  let xml = '<?xml version="1.0" ?>\n';
+  const comments = Array.isArray(danmuData.comments) ? danmuData.comments : [];
+  let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
   xml += '<i>\n';
+  xml += '  <chatserver>chat.bilibili.com</chatserver>\n';
+  xml += '  <chatid>0</chatid>\n';
+  xml += '  <mission>0</mission>\n';
+  xml += `  <maxlimit>${comments.length}</maxlimit>\n`;
+  xml += '  <state>0</state>\n';
+  xml += '  <real_name>0</real_name>\n';
+  xml += '  <source>k-v</source>\n';
 
-  // 添加弹幕数据
-  const comments = danmuData.comments || [];
-  if (Array.isArray(comments)) {
-    for (const comment of comments) {
-      // 解析原有的 p 属性，转换为 Bilibili 格式
-      const pValue = buildBilibiliDanmuP(comment);
-      xml += '    <d p="' + escapeXmlAttr(pValue) + '">' + escapeXmlText(comment.m) + '</d>\n';
-    }
+  // 添加弹幕数据（弹弹play 标准 4 字段：时间,模式,颜色,用户ID）
+  for (const comment of comments) {
+    const pValue = buildBilibiliDanmuP(comment);
+    xml += '  <d p="' + escapeXmlAttr(pValue) + '">' + escapeXmlText(comment.m) + '</d>\n';
   }
 
   xml += '</i>';
@@ -717,25 +721,17 @@ function generateDanmuId() {
 
 // 构建 Bilibili 格式的 p 属性值（8个字段）
 function buildBilibiliDanmuP(comment) {
-  // Bilibili 格式: 时间,类型,字体,颜色,时间戳,弹幕池,用户Hash,弹幕ID
-  // 示例: 5.0,5,25,16488046,1751533608,0,0,13190629936
-
+  // 弹弹play 兼容 XML 标准格式（4 个字段）：时间,模式,颜色,用户ID
+  // 示例: 13.61,1,16777215,1234
+  // 注意：客户端按固定顺序取值，多写字段（如插入字号）会把颜色读错，导致弹幕显示为黑色/不可见
   const pValues = comment.p.split(',');
   const timeNum = parseFloat(pValues[0]) || 0;
-  const time = timeNum.toFixed(1); // 时间（秒，保留1位小数）
-  const mode = pValues[1] || '1'; // 类型（1=滚动, 4=底部, 5=顶部）
-  const fontSize = '25'; // 字体大小（25=中, 18=小）
+  const time = timeNum.toFixed(2); // 时间（秒，保留2位小数）
+  const mode = pValues[1] || '1'; // 模式（1=滚动, 4=底部, 5=顶部）
+  const color = pValues[2] || '16777215'; // 颜色（十进制 RGB，默认白色）
+  const userId = '0'; // 用户ID
 
-  // 颜色字段（输入总是4字段格式：时间,类型,颜色,平台）
-  const color = pValues[2] || '16777215'; // 默认白色
-
-  // 使用固定值以符合标准格式
-  const timestamp = '1751533608'; // 固定时间戳
-  const pool = '0'; // 弹幕池（固定为0）
-  const userHash = '0'; // 用户Hash（固定为0）
-  const danmuId = generateDanmuId(); // 弹幕ID（11位数字）
-
-  return `${time},${mode},${fontSize},${color},${timestamp},${pool},${userHash},${danmuId}`;
+  return `${time},${mode},${color},${userId}`;
 }
 
 // 转义 XML 属性值
@@ -769,9 +765,8 @@ export async function formatDanmuResponse(danmuData, queryFormat, context = {}) 
 
   if (format === 'xml') {
     try {
-      const convertedXml = await convertDanAny(watermarkedData, 'xml', globals.envs);
-      const xmlData = convertedXml?.type === 'xml' ? convertedXml.data : convertDanmuToXml(watermarkedData);
-      return xmlResponse(xmlData);
+      // 使用弹弹play 标准 4 字段 XML，避免第三方转换器输出 bilibili 8 字段导致客户端颜色解析错位
+      return xmlResponse(convertDanmuToXml(watermarkedData));
     } catch (error) {
       log("error", `[system] [danmu] Failed to convert to XML: ${error.message}`);
       return jsonResponse(watermarkedData);
