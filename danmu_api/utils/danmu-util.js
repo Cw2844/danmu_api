@@ -755,6 +755,23 @@ function escapeXmlText(str) {
 }
 
 
+
+// 限制单次返回条数（DANMU_MAX_COUNT），按时间等距抽样，避免超大响应导致播放器解析失败
+function applyMaxCount(danmuData) {
+  const max = Number(process.env.DANMU_MAX_COUNT || 0);
+  if (!danmuData || !Array.isArray(danmuData.comments)) return danmuData;
+  const total = danmuData.comments.length;
+  if (max > 0 && total > max) {
+    const step = total / max;
+    const sampled = [];
+    for (let i = 0; i < max; i++) sampled.push(danmuData.comments[Math.min(total - 1, Math.floor(i * step))]);
+    danmuData.comments = sampled;
+    danmuData.count = sampled.length;
+    log("warn", `[system] [danmu] 弹幕 ${total} 条超过上限 ${max}，已等距抽样`);
+  }
+  return danmuData;
+}
+
 // 归一化弹幕 p 字段为弹弹play 标准 4 字段：时间(秒),模式,颜色(十进制),用户ID(纯数字)
 // 部分播放器按 Int 解析用户ID/颜色，遇到 "[qq]" 这类非数字会直接丢弃该条弹幕
 function normalizeDanmuP(danmuData) {
@@ -778,7 +795,7 @@ export async function formatDanmuResponse(danmuData, queryFormat, context = {}) 
   // 确定最终使用的格式：查询参数 > 环境变量 > 默认值
   let format = queryFormat || globals.danmuOutputFormat;
   format = format.toLowerCase();
-  const watermarkedData = normalizeDanmuP(applyDanmuWatermarks(danmuData, context));
+  const watermarkedData = normalizeDanmuP(applyMaxCount(applyDanmuWatermarks(danmuData, context)));
 
   log("info", `[system] [danmu] [format] Using format: ${format}`);
 
