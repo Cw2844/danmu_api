@@ -125,6 +125,9 @@ async function handleRequest(req, env, deployPlatform, clientIp, lifecycleContex
   log("info", `[system] [server] request url: ${JSON.stringify(url)}`);
   log("info", `[system] [server] request path: ${path}`);
   log("info", `[system] [server] client ip: ${clientIp}`);
+  if (path.includes('/api/')) {
+    log("info", `[system] [server] req headers accept=${request.headers.get('accept')} ua=${(request.headers.get('user-agent') || '').slice(0, 80)} ae=${request.headers.get('accept-encoding')}`);
+  }
 
   // --- IP 黑名单拦截 ---
   if (globals.ipBlacklist?.length) {
