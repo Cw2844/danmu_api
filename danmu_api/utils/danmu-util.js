@@ -754,12 +754,31 @@ function escapeXmlText(str) {
     .replace(/>/g, '&gt;');
 }
 
+
+// 归一化弹幕 p 字段为弹弹play 标准 4 字段：时间(秒),模式,颜色(十进制),用户ID(纯数字)
+// 部分播放器按 Int 解析用户ID/颜色，遇到 "[qq]" 这类非数字会直接丢弃该条弹幕
+function normalizeDanmuP(danmuData) {
+  if (!danmuData || !Array.isArray(danmuData.comments)) return danmuData;
+  const toInt = (v, def) => {
+    const n = parseInt(String(v).replace(/[^0-9]/g, ''), 10);
+    return Number.isFinite(n) ? n : def;
+  };
+  danmuData.comments = danmuData.comments.map((c, idx) => {
+    const parts = String(c.p || '').split(',');
+    const time = (parseFloat(parts[0]) || 0).toFixed(2);
+    const mode = toInt(parts[1], 1) || 1;
+    const color = toInt(parts[2], 16777215) || 16777215;
+    return { ...c, cid: Number.isFinite(Number(c.cid)) ? Number(c.cid) : idx + 1, p: `${time},${mode},${color},0` };
+  });
+  return danmuData;
+}
+
 // 根据格式参数返回弹幕数据
 export async function formatDanmuResponse(danmuData, queryFormat, context = {}) {
   // 确定最终使用的格式：查询参数 > 环境变量 > 默认值
   let format = queryFormat || globals.danmuOutputFormat;
   format = format.toLowerCase();
-  const watermarkedData = applyDanmuWatermarks(danmuData, context);
+  const watermarkedData = normalizeDanmuP(applyDanmuWatermarks(danmuData, context));
 
   log("info", `[system] [danmu] [format] Using format: ${format}`);
 
